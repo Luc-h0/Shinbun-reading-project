@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shinbun Reader Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --paper-color: #ffffff;
+            --text-color: #222222;
+            --sub-color: #444444;
+            --accent-color: #d32f2f;
+            --highlight-color: #fff59d;
+            --font-family: "Helvetica Neue", Arial, "Hiragana Sans", Meiryo, sans-serif;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            transition: all 0.3s;
+        }
+
+        header {
+            background: #fff;
+            padding: 1rem;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .control-group {
+            background: #f0f0f0;
+            padding: 8px 14px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.95rem;
+        }
+
+        #article-container {
+            max-width: 900px;
+            margin: 2rem auto;
+            background: var(--paper-color);
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+            min-height: 90vh;
+        }
+
+        .article-title {
+            font-size: 2.3rem;
+            border-bottom: 4px solid var(--accent-color);
+            padding-bottom: 12px;
+            margin-bottom: 24px;
+        }
+
+        .sentence-block {
+            margin-bottom: 2rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px dashed #eee;
+            user-select: text;
+        }
+
+        .jp-text {
+            font-size: 1.5rem;
+            line-height: 2.3;
+            margin: 0 0 12px 0;
+        }
+
+        .sub-text {
+            font-size: 1.1rem;
+            color: var(--sub-color);
+            background: #f9f9f9;
+            padding: 12px 16px;
+            border-left: 5px solid var(--accent-color);
+            border-radius: 0 8px 8px 0;
+            margin: 0;
+            min-height: 1.4em;
+        }
+
+        .user-highlight {
+            background: var(--highlight-color);
+            padding: 2px 5px;
+            border-radius: 4px;
+        }
+
+        #contextMenu {
+            position: absolute;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.25);
+            padding: 8px 0;
+            z-index: 9999;
+            display: none;
+            min-width: 180px;
+        }
+
+        #contextMenu button {
+            width: 100%;
+            padding: 12px 20px;
+            text-align: left;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-size: 0.95rem;
+        }
+
+        #contextMenu button:hover { background: #f5f5f5; }
+
+        #sidebar {
+            position: fixed;
+            right: -420px;
+            top: 0;
+            width: 400px;
+            height: 100vh;
+            background: white;
+            box-shadow: -5px 0 20px rgba(0,0,0,0.15);
+            transition: right 0.4s ease;
+            padding: 20px;
+            z-index: 2000;
+            overflow-y: auto;
+        }
+
+        #sidebar.open { right: 0; }
+
+        .list-item {
+            background: #f8f9f9;
+            padding: 14px;
+            border-radius: 8px;
+            margin: 10px 0;
+            position: relative;
+            border-left: 5px solid var(--accent-color);
+        }
+
+        .remove-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: #e91e1e;
+            color: white;
+            border: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        #settingsBtn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 64px;
+            height: 64px;
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 2rem;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+            cursor: pointer;
+            z-index: 999;
+        }
+
+        #themePanel {
+            position: fixed;
+            bottom: 110px;
+            right: 30px;
+            width: 340px;
+            background: white;
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            display: none;
+            z-index: 998;
+        }
+
+        #themePanel.show { display: block; }
+
+        body.hide-furigana rt { display: none; }
+        body.hide-furigana .jp-text { line-height: 1.7; }
+        body.hide-translation .sub-text { display: none; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="control-group">
+        <label>Import JSON:</label>
+        <input type="file" id="fileInput" accept=".json">
+    </div>
+    <div class="control-group">
+        <input type="checkbox" id="checkFurigana" checked>
+        <label for="checkFurigana">Furigana</label>
+    </div>
+    <div class="control-group">
+        <input type="checkbox" id="checkTranslation" checked>
+        <label for="checkTranslation">Translation</label>
+    </div>
+    <div class="control-group">
+        <label>Lang:</label>
+        <select id="langSelect">
+            <option value="en">English</option>
+            <option value="vi">Tiếng Việt</option>
+        </select>
+    </div>
+    <button id="openSidebar">Lists (0)</button>
+</header>
+
+<main id="article-container">
+    <div style="text-align:center;padding:80px;color:#999;">
+        <h2>Welcome to Shinbun Reader Pro</h2>
+        <p>Upload a JSON file to start reading with powerful learning tools.</p>
+    </div>
+</main>
+
+<div id="contextMenu">
+    <button id="highlightText">Highlight</button>
+    <button id="saveSentence">Save Sentence (List A)</button>
+    <button id="saveVocab">Save as Vocab (List B)</button>
+</div>
+
+<div id="themePanel">
+    <span style="float:right;cursor:pointer;font-size:1.8rem;" onclick="this.parentElement.classList.remove('show')">&times;</span>
+    <h3>Customize Theme</h3>
+    <label>Background <input type="color" id="bgColor" value="#f8f9fa"></label><br><br>
+    <label>Paper <input type="color" id="paperColor" value="#ffffff"></label><br><br>
+    <label>Text <input type="color" id="textColor" value="#222222"></label><br><br>
+    <label>Subtitle <input type="color" id="subColor" value="#444444"></label><br><br>
+    <label>Highlight <input type="color" id="highlightColor" value="#fff59d"></label><br><br>
+    <label>Font
+        <select id="fontSelect">
+            <option value='"Helvetica Neue", sans-serif'>Helvetica</option>
+            <option value='Georgia, serif'>Georgia</option>
+            <option value='"Noto Sans JP", sans-serif'>Noto Sans JP</option>
+            <option value='"Yu Gothic", sans-serif'>Yu Gothic</option>
+        </select>
+    </label>
+</div>
+
+<div id="sidebar">
+    <h2>My Lists <span style="float:right;cursor:pointer;font-size:1.8rem;" onclick="document.getElementById('sidebar').classList.remove('open')">&times;</span></h2>
+    <button class="tab-btn active" data-tab="sentences">Sentences (A)</button>
+    <button class="tab-btn" data-tab="vocab">Vocabulary (B)</button>
+    <button id="exportBtn" style="float:right;padding:8px 16px;margin-top:10px;">Export</button>
+
+    <div id="sentences" style="margin-top:20px;"></div>
+    <div id="vocab" style="margin-top:20px;display:none;"></div>
+</div>
+
+<button id="settingsBtn">Settings</button>
+
+<script>
+    // State
+    let savedSentences = JSON.parse(localStorage.getItem('savedSentences') || '[]');
+    let savedVocab = JSON.parse(localStorage.getItem('savedVocab') || '[]');
+    let currentRange = null;
+
+    const els = {
+        fileInput: document.getElementById('fileInput'),
+        container: document.getElementById('article-container'),
+        langSelect: document.getElementById('langSelect'),
+        checkFurigana: document.getElementById('checkFurigana'),
+        checkTranslation: document.getElementById('checkTranslation'),
+        contextMenu: document.getElementById('contextMenu'),
+        sidebar: document.getElementById('sidebar'),
+        openSidebar: document.getElementById('openSidebar'),
+        themePanel: document.getElementById('themePanel'),
+        settingsBtn: document.getElementById('settingsBtn')
+    };
+
+    // Theme
+    ['bgColor','paperColor','textColor','subColor','highlightColor'].forEach(id => {
+        document.getElementById(id).addEventListener('input', e => {
+            document.documentElement.style.setProperty('--' + id.replace('Color','').replace('bg','bg-color').replace('paper','paper-color'), e.target.value);
+        });
+    });
+    document.getElementById('fontSelect').onchange = e => {
+        document.documentElement.style.setProperty('--font-family', e.target.value);
+    };
+
+    els.settingsBtn.onclick = () => els.themePanel.classList.toggle('show');
+
+    // Selection & Context Menu
+    document.addEventListener('mouseup', () => {
+        const sel = window.getSelection();
+        if (sel.toString().trim()) currentRange = sel.getRangeAt(0);
+    });
+
+    document.addEventListener('contextmenu', e => {
+        const text = window.getSelection().toString().trim();
+        if (!text) return;
+        e.preventDefault();
+        els.contextMenu.style.display = 'block';
+        els.contextMenu.style.left = (e.pageX + 10) + 'px';
+        els.contextMenu.style.top = (e.pageY + 10) + 'px';
+    });
+
+    document.addEventListener('click', () => els.contextMenu.style.display = 'none');
+
+    // Actions
+    document.getElementById('highlightText').onclick = () => {
+        if (!currentRange) return;
+        const span = document.createElement('span');
+        span.className = 'user-highlight';
+        currentRange.surroundContents(span);
+        window.getSelection().removeAllRanges();
+    };
+
+    document.getElementById('saveSentence').onclick = () => {
+        const text = currentRange.toString().trim();
+        const block = currentRange.commonAncestorContainer;
+        const sentenceBlock = block.nodeType === 3 ? block.parentNode.closest('.sentence-block') : block.closest('.sentence-block');
+        const jp = sentenceBlock.querySelector('.jp-text').innerHTML;
+        const sub = sentenceBlock.querySelector('.sub-text')?.innerText || '';
+
+        if (text && !savedSentences.some(s => s.jp === jp)) {
+            savedSentences.push({ jp, sub, selected: text, time: new Date().toLocaleString() });
+            localStorage.setItem('savedSentences', JSON.stringify(savedSentences));
+            renderLists();
+            updateCount();
+            alert('Sentence saved!');
+        }
+    };
+
+    document.getElementById('saveVocab').onclick = () => {
+        const word = window.getSelection().toString().trim();
+        if (word && !savedVocab.includes(word)) {
+            savedVocab.push(word);
+            localStorage.setItem('savedVocab', JSON.stringify(savedVocab));
+            renderLists();
+            updateCount();
+            alert('Word saved to vocab!');
+        }
+    };
+
+    // Sidebar & Export
+    els.openSidebar.onclick = () => els.sidebar.classList.add('open');
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('sentences').style.display = btn.dataset.tab === 'sentences' ? 'block' : 'none';
+            document.getElementById('vocab').style.display = btn.dataset.tab === 'vocab' ? 'block' : 'none';
+        };
+    });
+
+    function updateCount() {
+        els.openSidebar.textContent = `Lists (${savedSentences.length + savedVocab.length})`;
+    }
+
+    function renderLists() {
+        document.getElementById('sentences').innerHTML = savedSentences.length === 0 ?
+            '<p><em>No sentences saved yet.</em></p>' :
+            savedSentences.map((s,i) => `
+                <div class="list-item">
+                    <div style="font-size:1.4rem;margin-bottom:8px;">${s.jp}</div>
+                    <div><strong>Trans:</strong> ${s.sub || '(none)'}</div>
+                    <small>${s.time}</small>
+                    <button class="remove-btn" onclick="removeSentence(${i})">X</button>
+                </div>
+            `).join('');
+
+        document.getElementById('vocab').innerHTML = savedVocab.length === 0 ?
+            '<p><em>No vocab saved yet.</em></p>' :
+            savedVocab.map((w,i) => `
+                <div class="list-item">${w}
+                    <button class="remove-btn" onclick="removeVocab(${i})">X</button>
+                </div>
+            `).join('');
+    }
+
+    window.removeSentence = i => { savedSentences.splice(i,1); localStorage.setItem('savedSentences', JSON.stringify(savedSentences)); renderLists(); updateCount(); };
+    window.removeVocab = i => { savedVocab.splice(i,1); localStorage.setItem('savedVocab', JSON.stringify(savedVocab)); renderLists(); updateCount(); };
+
+    document.getElementById('exportBtn').onclick = () => {
+        const format = prompt("Export format: csv, xlsx, or md", "xlsx");
+        if (!format) return;
+
+        if (format === 'xlsx') {
+            const wb = XLSX.utils.book_new();
+            if (savedSentences.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(savedSentences.map(s => ({Japanese: s.jp.replace(/<[^>]*>/g,''), Translation: s.sub, Selected: s.selected, Time: s.time}))), "Sentences");
+            if (savedVocab.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(savedVocab.map(w => ({Word: w}))), "Vocabulary");
+            XLSX.writeFile(wb, "Shinbun_Export.xlsx");
+        } else if (format === 'csv') {
+            let csv = "Type,Japanese,Translation,Time\n";
+            savedSentences.forEach(s => csv += `Sentence,"${s.jp.replace(/"/g,'""')}","${s.sub.replace(/"/g,'""')}","${s.time}"\n`);
+            savedVocab.forEach(w => csv += `Vocab,"${w}"\n`);
+            const blob = new Blob(["\uFEFF" + csv], {type: 'text/csv'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'Shinbun_Export.csv';
+            a.click();
+        } else if (format === 'md') {
+            let md = "# Saved Sentences\n\n";
+            savedSentences.forEach(s => md += `${s.jp}\n\n${s.sub}\n\n---\n`);
+            md += "\n# Vocabulary\n\n" + savedVocab.map(w => `- ${w}`).join('\n');
+            const blob = new Blob([md], {type: 'text/markdown'}); // fixed missing quote/brace/semicolon
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'Shinbun_Export.md';
+            a.click();
+        }
+    };
+
+    // Toggles
+    els.checkFurigana.onchange = () => document.body.classList.toggle('hide-furigana', !els.checkFurigana.checked);
+    els.checkTranslation.onchange = () => document.body.classList.toggle('hide-translation', !els.checkTranslation.checked);
+
+    // Load JSON
+    els.fileInput.onchange = e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+            try {
+                const data = JSON.parse(ev.target.result);
+                renderArticle(data);
+            } catch (err) {
+                alert("Invalid JSON!");
+                console.error(err);
+            }
+        };
+        reader.readAsText(file);
+    };
+
+    function renderArticle(data) {
+        const lang = els.langSelect.value;
+        let html = `
+            <h1 class="article-title">${data.title || 'No title'}</h1>
+            <div style="color:#777;margin-bottom:30px;">
+                ${data.date || ''} • ${data.category || 'News'}
+            </div>`;
+
+        if (data.body && Array.isArray(data.body)) {
+            data.body.forEach(block => {
+                const trans = (block[lang] || '').trim();
+                html += `
+                    <div class="sentence-block">
+                        <p class="jp-text">${block.jp_html || block.jp || ''}</p>
+                        ${els.checkTranslation.checked && trans ?
+                            `<p class="sub-text">${trans}</p>` :
+                            '<div style="height:1.6em;"></div>'}
+                    </div>`;
+            });
+        }
+
+        els.container.innerHTML = html;
+    }
+
+    // Init
+    renderLists();
+    updateCount();
+</script>
+</body>
+</html>
